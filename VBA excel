@@ -1,0 +1,66 @@
+Option Explicit
+
+Private Sub Worksheet_Change(ByVal Target As Range)
+    On Error GoTo SafeExit
+    If Intersect(Target, Columns("D")) Is Nothing Then Exit Sub
+
+    Application.EnableEvents = False
+
+    Dim rng As Range, c As Range, v As Variant, eCell As Range
+    For Each rng In Intersect(Target, Columns("D")).Cells
+        Set eCell = Cells(rng.Row, "E")
+        ' Vyčisti E (hodnotu aj validáciu), ak D je prázdne alebo nečíselné
+        If IsEmpty(rng.Value) Or Not IsNumeric(rng.Value) Then
+            ClearDV eCell, True
+        Else
+            v = CLng(rng.Value)
+
+            ' 1) 500 -> RAD
+            If v = 500 Then
+                ClearDV eCell, False
+                eCell.Value = "RAD"
+
+            ' 2) ...01 / ...02 / ...03 -> APT (prednosť pred rozsahmi)
+            ElseIf (v Mod 100) >= 1 And (v Mod 100) <= 3 Then
+                ClearDV eCell, False
+                eCell.Value = "APT"
+
+            ' 3) Rozsahy -> rozbaľovačka DBL/TWIN
+            ElseIf InDblTwinRange(v) Then
+                ' nastav Data Validation = zoznam DBL/TWIN
+                With eCell.Validation
+                    .Delete
+                End With
+                Dim sep As String
+                sep = Application.International(xlListSeparator) ' , alebo ;
+                eCell.Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, _
+                                     Operator:=xlBetween, Formula1:="DBL" & sep & "TWIN"
+                ' vymaž predošlú hodnotu, aby si užívateľ musel zvoliť z ponuky
+                eCell.Value = ""
+            Else
+                ' inak nič
+                ClearDV eCell, True
+            End If
+        End If
+    Next rng
+
+SafeExit:
+    Application.EnableEvents = True
+End Sub
+
+' --- Pomocné funkcie ---
+
+Private Function InDblTwinRange(ByVal n As Long) As Boolean
+    ' 104–115, 201–215, 301–315, 402–415
+    InDblTwinRange = (n >= 104 And n <= 115) _
+                  Or (n >= 201 And n <= 215) _
+                  Or (n >= 301 And n <= 315) _
+                  Or (n >= 402 And n <= 415)
+End Function
+
+Private Sub ClearDV(ByVal cell As Range, ByVal clearValue As Boolean)
+    On Error Resume Next
+    cell.Validation.Delete
+    On Error GoTo 0
+    If clearValue Then cell.Value = ""
+End Sub
